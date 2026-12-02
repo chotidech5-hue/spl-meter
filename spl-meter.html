@@ -1,0 +1,1244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="SPL Meter">
+<meta name="format-detection" content="telephone=no">
+<title>SPL Meter · dBA</title>
+<style>
+  :root{
+    --bg:#000000;
+    --surface:#0A0B0E;
+    --surface-2:#111318;
+    --surface-3:#161922;
+    --line:#1C1F27;
+    --line-2:#2A2F3A;
+    --text:#F4F6FA;
+    --text-2:#9BA1AE;
+    --text-3:#7C8291;
+    --green:#3BF5A0;
+    --amber:#FFB020;
+    --red:#FF4D4F;
+    --focus:#7DD3FC;
+    --r-s:8px;
+    --r-m:12px;
+    --r-l:18px;
+    --r-xl:22px;
+    --safe-t:env(safe-area-inset-top,0px);
+    --safe-b:env(safe-area-inset-bottom,0px);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;overflow:hidden;background:#000}
+  body{
+    margin:0;position:fixed;inset:0;
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Helvetica Neue",Arial,sans-serif;
+    -webkit-font-smoothing:antialiased;
+    -webkit-user-select:none;user-select:none;
+    touch-action:manipulation;
+    overscroll-behavior:none;
+    font-variant-numeric:tabular-nums;
+  }
+  button{font-family:inherit;border:0;background:none;color:inherit;margin:0;padding:0;cursor:pointer;touch-action:manipulation}
+  button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+  [hidden]{display:none!important}
+
+  #app{
+    height:100vh;height:100dvh;
+    max-width:560px;margin:0 auto;
+    display:flex;flex-direction:column;gap:8px;
+    padding:calc(8px + var(--safe-t)) 14px calc(8px + var(--safe-b));
+  }
+
+  /* ---------- top bar ---------- */
+  .topbar{display:flex;align-items:center;justify-content:space-between;min-height:44px;flex:0 0 auto}
+  .brand{display:flex;align-items:center;gap:8px;min-width:0}
+  .dot{width:7px;height:7px;border-radius:50%;background:#2B303B;flex:0 0 auto}
+  .dot.live{background:var(--green);box-shadow:0 0 10px rgba(59,245,160,.7)}
+  .brand-name{font-size:11px;font-weight:700;letter-spacing:.15em;color:#D7DBE4;white-space:nowrap}
+  .brand-tag{
+    font-size:9px;font-weight:700;letter-spacing:.06em;color:var(--amber);
+    border:1px solid rgba(255,176,32,.32);background:rgba(255,176,32,.06);
+    padding:2px 5px;border-radius:4px;line-height:1.1;
+  }
+  .top-actions{display:flex;align-items:center;gap:2px;flex:0 0 auto}
+  .status{
+    font-size:9px;font-weight:700;letter-spacing:.12em;color:var(--text-3);
+    border:1px solid var(--line);background:var(--surface);
+    padding:5px 9px;border-radius:999px;white-space:nowrap;
+  }
+  .status.live{color:var(--green);border-color:rgba(59,245,160,.32);background:rgba(59,245,160,.07)}
+  .icon-btn{
+    width:44px;height:44px;display:grid;place-items:center;
+    border-radius:12px;color:var(--text-2);
+  }
+  .icon-btn:active{background:var(--surface-2)}
+  .icon-btn svg{width:20px;height:20px;display:block}
+
+  /* ---------- hero ---------- */
+  .hero{
+    flex:1 1 auto;min-height:0;
+    display:flex;gap:12px;align-items:stretch;
+    padding:14px;
+    border:1px solid var(--line);border-radius:var(--r-xl);
+    background:linear-gradient(180deg,#0B0C10 0%,#050506 100%);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.035);
+    position:relative;overflow:hidden;
+  }
+  .meter-col{display:flex;gap:8px;height:100%;flex:0 0 auto}
+  .meter{
+    position:relative;width:62px;height:100%;
+    display:flex;flex-direction:column-reverse;gap:3px;
+  }
+  .seg{flex:1 1 0;min-height:3px;border-radius:2px;background:var(--surface-3)}
+  .seg.green{background:#0C1F18}
+  .seg.amber{background:#221909}
+  .seg.red{background:#241011}
+  .seg.on.green{background:var(--green);box-shadow:0 0 9px -1px rgba(59,245,160,.75)}
+  .seg.on.amber{background:var(--amber);box-shadow:0 0 9px -1px rgba(255,176,32,.8)}
+  .seg.on.red{background:var(--red);box-shadow:0 0 10px -1px rgba(255,77,79,.85)}
+  .target-band{
+    position:absolute;left:-5px;right:-5px;z-index:2;pointer-events:none;
+    background:rgba(255,176,32,.08);
+    border-top:1px solid rgba(255,176,32,.18);
+    border-bottom:1px solid rgba(255,176,32,.18);
+  }
+  .target-line{
+    position:absolute;left:-5px;right:-5px;height:1px;z-index:3;pointer-events:none;
+    background:rgba(255,176,32,.92);box-shadow:0 0 7px rgba(255,176,32,.7);
+  }
+  .target-line::after{
+    content:"";position:absolute;right:-4px;top:-3px;
+    border:3.5px solid transparent;border-right-color:var(--amber);
+  }
+  .peak{
+    position:absolute;left:-4px;right:-4px;height:2px;border-radius:2px;z-index:4;pointer-events:none;
+    background:#FFFFFF;box-shadow:0 0 8px rgba(255,255,255,.75);opacity:0;
+  }
+  .scale{position:relative;flex:1 1 64px;min-width:60px}
+  .tick{
+    position:absolute;left:0;right:0;display:flex;align-items:baseline;gap:4px;
+    transform:translateY(50%);white-space:nowrap;line-height:1;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+  .tick b{font-size:9px;font-weight:600;color:var(--text-3);letter-spacing:.02em}
+  .tick span{font-size:9px;color:#5F6573}
+  .tick.tgt b{color:var(--amber);font-size:9.5px;letter-spacing:.03em}
+  .tick.tgt span{color:#FFD28A;font-weight:700}
+
+  .readout{
+    flex:1 1 auto;min-width:0;position:relative;z-index:1;
+    display:flex;flex-direction:column;justify-content:center;gap:6px;
+  }
+  .eyebrow{font-size:9px;font-weight:700;letter-spacing:.16em;color:var(--text-3);text-transform:uppercase}
+  .r-num{display:flex;align-items:baseline;gap:6px;line-height:.88}
+  #splNum{
+    font-size:clamp(52px,18.5vw,74px);font-weight:700;letter-spacing:-.045em;
+    color:#FFFFFF;font-variant-numeric:tabular-nums;
+    text-shadow:0 0 32px rgba(59,245,160,.16);
+  }
+  #splNum.tight{font-size:clamp(42px,14.5vw,58px);letter-spacing:-.03em}
+  .readout[data-zone="amber"] #splNum{text-shadow:0 0 32px rgba(255,176,32,.22)}
+  .readout[data-zone="red"] #splNum{text-shadow:0 0 34px rgba(255,77,79,.28)}
+  .r-unit{font-size:12px;font-weight:700;letter-spacing:.04em;color:var(--text-3);padding-bottom:5px}
+  .r-sub{
+    font-size:10px;color:var(--text-2);letter-spacing:.01em;line-height:1.35;
+    display:flex;flex-wrap:wrap;gap:0 6px;
+  }
+  .r-sub .sep{color:#3A404D}
+  .chips{display:flex;gap:3px;flex-wrap:wrap;margin-top:1px}
+  .chip{
+    display:flex;align-items:baseline;gap:4px;
+    background:var(--surface-2);border:1px solid var(--line);
+    border-radius:var(--r-s);padding:2px 4px;line-height:1.1;
+  }
+  .chip span{font-size:8px;font-weight:700;letter-spacing:.08em;color:var(--text-3)}
+  .chip b{font-size:10.5px;font-weight:700;color:#E6E9EF;font-variant-numeric:tabular-nums}
+  .clip{
+    position:absolute;top:0;right:0;display:none;
+    background:var(--red);color:#1A0000;
+    font-size:8.5px;font-weight:800;letter-spacing:.08em;
+    padding:4px 7px;border-radius:6px;
+    box-shadow:0 0 16px rgba(255,77,79,.55);
+  }
+  .clip.on{display:block;animation:blink .8s steps(2,end) infinite}
+  @keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+
+  /* ---------- calibration ---------- */
+  .cal{
+    flex:0 0 auto;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;
+    padding:0 3px;min-height:30px;
+  }
+  .cal-label{font-size:9px;font-weight:700;letter-spacing:.1em;color:var(--text-3);white-space:nowrap}
+  .cal-label b{color:#DFE3EA;font-size:10px;letter-spacing:0}
+  .cal-base{
+    font-size:8px;letter-spacing:.01em;color:#5B616E;white-space:nowrap;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;width:100%;height:28px;background:transparent;margin:0;
+  }
+  input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:#242833}
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:24px;height:24px;margin-top:-10px;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%,#FFFFFF,#C6CAD3 72%,#8C909B);
+    box-shadow:0 0 0 1px #000,0 2px 10px rgba(0,0,0,.6);
+  }
+
+  /* ---------- sections ---------- */
+  .section-label{
+    flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;
+    padding:0 2px;min-height:12px;
+  }
+  .section-label .eyebrow{font-size:8.5px;letter-spacing:.18em}
+
+  .presets{flex:0 0 auto;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .preset{
+    display:grid;grid-template-columns:1fr auto;grid-template-rows:auto auto;
+    align-items:center;column-gap:6px;text-align:left;
+    padding:8px 10px;min-height:50px;border-radius:var(--r-m);
+    border:1px solid var(--line);background:var(--surface);
+    transition:border-color .14s ease,background .14s ease;
+  }
+  .preset:active{background:var(--surface-2)}
+  .p-name{font-size:12.5px;font-weight:600;letter-spacing:.01em;color:#E9ECF2;line-height:1.25}
+  .p-sub{font-size:9px;color:var(--text-3);line-height:1.25;letter-spacing:.01em}
+  .p-val{
+    grid-column:2;grid-row:1/3;display:flex;align-items:baseline;gap:2px;
+    font-size:20px;font-weight:700;color:#8E94A2;letter-spacing:-.02em;
+  }
+  .p-val i{font-size:7.5px;font-style:normal;font-weight:700;color:#666C7A;letter-spacing:.02em}
+  .preset.active{
+    border-color:rgba(255,176,32,.62);
+    background:linear-gradient(180deg,rgba(255,176,32,.13),rgba(255,176,32,.03));
+    box-shadow:inset 0 0 0 1px rgba(255,176,32,.12);
+  }
+  .preset.active .p-name{color:#FFE2B4}
+  .preset.active .p-val{color:var(--amber)}
+  .preset.active .p-val i{color:#A97C2C}
+
+  /* ---------- sampler ---------- */
+  .sampler{
+    flex:0 0 auto;display:grid;grid-template-columns:1fr 1fr 58px;gap:8px;
+    padding:8px;border:1px solid var(--line);border-radius:var(--r-l);
+    background:var(--surface);
+  }
+  .samp{
+    display:flex;align-items:center;justify-content:space-between;gap:5px;
+    min-height:52px;padding:6px 10px;border-radius:var(--r-m);
+    border:1px solid var(--line-2);background:var(--surface-2);text-align:left;
+  }
+  .samp:active{background:var(--surface-3)}
+  .samp.rec{border-color:rgba(255,176,32,.8);background:rgba(255,176,32,.1)}
+  .samp.done{border-color:rgba(59,245,160,.4);background:rgba(59,245,160,.06)}
+  .samp-l{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .samp-l b{font-size:12px;font-weight:600;color:#ECEEF3;line-height:1.15;white-space:nowrap}
+  .samp-l i{font-size:8.5px;font-style:normal;color:var(--text-3);line-height:1.2}
+  .samp-v{display:flex;flex-direction:column;align-items:flex-end;line-height:1;flex:0 0 auto}
+  .samp-v b{font-size:15px;font-weight:700;color:#9BA1AE;letter-spacing:-.02em}
+  .samp.done .samp-v b{color:var(--green)}
+  .samp.rec .samp-v b{color:var(--amber)}
+  .samp-v i{font-size:6.5px;font-style:normal;color:#666C7A;letter-spacing:.06em;margin-top:3px}
+  .reset{
+    border-radius:var(--r-m);border:1px solid #33242A;background:#120C0E;
+    color:#FF8A8C;font-size:10px;font-weight:700;line-height:1.2;letter-spacing:.02em;
+  }
+  .reset:active{background:#1C1013}
+  .samp-status{grid-column:1/-1;display:flex;flex-direction:column;gap:5px;padding:0 2px 1px;min-width:0}
+  #sampMsg{font-size:9.5px;color:var(--text-2);letter-spacing:.01em;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bar{height:3px;border-radius:2px;background:#1B1F28;overflow:hidden}
+  .bar i{display:block;height:100%;width:0%;background:linear-gradient(90deg,var(--amber),#FF6A2B)}
+
+  /* ---------- verdict ---------- */
+  .verdict{
+    flex:0 0 auto;min-height:76px;padding:9px 12px;border-radius:var(--r-l);
+    border:1px solid var(--line);border-left:3px solid #333845;background:var(--surface);
+    display:flex;flex-direction:column;justify-content:center;gap:3px;
+    transition:border-color .18s ease,background .18s ease;
+  }
+  .v-tag{font-size:8px;font-weight:700;letter-spacing:.14em;color:#646A78}
+  .v-text{font-size:14px;font-weight:700;line-height:1.3;letter-spacing:.005em;color:#C9CDD6}
+  .v-note{font-size:9px;color:var(--text-3);line-height:1.35}
+  .verdict.ok{border-left-color:var(--green);background:linear-gradient(90deg,rgba(59,245,160,.08),rgba(0,0,0,0) 70%)}
+  .verdict.ok .v-text{color:var(--green)}
+  .verdict.ok .v-tag{color:#2E9C6A}
+  .verdict.low{border-left-color:var(--amber);background:linear-gradient(90deg,rgba(255,176,32,.08),rgba(0,0,0,0) 70%)}
+  .verdict.low .v-text{color:var(--amber)}
+  .verdict.low .v-tag{color:#A97C2C}
+  .verdict.high{border-left-color:var(--red);background:linear-gradient(90deg,rgba(255,77,79,.09),rgba(0,0,0,0) 70%)}
+  .verdict.high .v-text{color:#FF6365}
+  .verdict.high .v-tag{color:#BC4446}
+  .verdict.warn .v-note{color:var(--amber)}
+
+  /* ---------- start overlay ---------- */
+  .overlay{
+    position:fixed;inset:0;z-index:30;
+    display:flex;align-items:center;justify-content:center;
+    padding:calc(28px + var(--safe-t)) 24px calc(28px + var(--safe-b));
+    background:radial-gradient(130% 60% at 50% 0%,#101218 0%,#000 58%);
+    transition:opacity .2s ease;
+  }
+  .overlay.hide{opacity:0;pointer-events:none}
+  .ov-inner{width:100%;max-width:340px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px}
+  .ov-badge{
+    font-size:9px;font-weight:700;letter-spacing:.22em;color:var(--green);
+    border:1px solid rgba(59,245,160,.3);border-radius:999px;padding:4px 12px;
+    background:rgba(59,245,160,.05);
+  }
+  .ov-inner h1{font-size:30px;line-height:1.1;margin:2px 0 0;font-weight:700;letter-spacing:-.02em;color:#FFFFFF}
+  .ov-inner h1 span{display:block;color:var(--amber)}
+  .ov-inner h1 span:first-child{color:#FFFFFF}
+  .ov-inner p{margin:0;font-size:11px;color:var(--text-2);line-height:1.55}
+  #startBtn{
+    width:100%;min-height:80px;border-radius:var(--r-xl);margin-top:6px;
+    background:linear-gradient(180deg,rgba(59,245,160,.16),rgba(59,245,160,.04));
+    border:1px solid rgba(59,245,160,.5);color:#EAFFF5;
+    font-size:15px;font-weight:700;letter-spacing:.01em;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+  }
+  #startBtn:active{transform:scale(.99)}
+  #startBtn[disabled]{opacity:.55}
+  #startBtn .start-sub{font-size:9px;font-weight:700;letter-spacing:.22em;color:#57D69A}
+  .ov-note{font-size:9px;line-height:1.6;color:#6B7180}
+  .ov-note.err{color:#FF7A7C}
+  .ov-cal{font-size:8.5px;line-height:1.6;color:#565C69;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.01em;margin-top:-4px}
+  .mic-ico{width:44px;height:44px;color:var(--green);filter:drop-shadow(0 0 12px rgba(59,245,160,.35))}
+  #overlaySettings{position:absolute;top:calc(8px + var(--safe-t));right:10px;color:var(--text-2)}
+
+  /* ---------- settings sheet ---------- */
+  .sheet-wrap{position:fixed;inset:0;z-index:60;display:flex;align-items:flex-end;justify-content:center}
+  .sheet-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.62);opacity:0;transition:opacity .18s ease}
+  .sheet{
+    position:relative;width:100%;max-width:520px;
+    background:#0B0C10;border:1px solid var(--line);border-bottom:0;
+    border-radius:var(--r-xl) var(--r-xl) 0 0;
+    padding:8px 18px calc(18px + var(--safe-b));
+    transform:translateY(100%);transition:transform .22s cubic-bezier(.32,.72,0,1);
+    display:flex;flex-direction:column;gap:14px;
+  }
+  .sheet-wrap.open .sheet{transform:translateY(0)}
+  .sheet-wrap.open .sheet-backdrop{opacity:1}
+  .sheet-grip{width:36px;height:4px;border-radius:2px;background:#2A2F3A;margin:0 auto 2px}
+  .sheet-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .sheet-head h2{font-size:16px;font-weight:700;margin:0;letter-spacing:-.01em}
+  .sheet-head .icon-btn{margin-right:-8px}
+  .setting-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+  .setting-label{font-size:12.5px;font-weight:600;color:#DFE3EA}
+  .setting-state{font-size:11px;color:var(--text-2)}
+  .setting-block{display:flex;flex-direction:column;gap:4px}
+  .setting-value{
+    margin:0;font-size:10px;line-height:1.6;color:var(--text-2);
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  }
+  .setting-note{margin:0;font-size:10px;line-height:1.55;color:var(--text-3)}
+  .lang-seg{display:flex;padding:3px;gap:3px;background:var(--surface-2);border:1px solid var(--line);border-radius:11px;flex:0 0 auto}
+  .seg-btn{
+    min-width:74px;min-height:36px;border-radius:8px;
+    font-size:12px;font-weight:600;color:var(--text-2);
+  }
+  .seg-btn[aria-pressed="true"]{background:#22262F;color:#FFFFFF;box-shadow:0 1px 0 rgba(255,255,255,.06) inset}
+  .sheet-done{
+    min-height:48px;border-radius:var(--r-m);
+    border:1px solid rgba(59,245,160,.35);background:rgba(59,245,160,.1);
+    color:#EAFFF5;font-size:14px;font-weight:700;
+  }
+  .sheet-done:active{background:rgba(59,245,160,.16)}
+
+  @media (max-width:380px){
+    #app{padding-left:12px;padding-right:12px}
+    .meter{width:56px}
+    .scale{flex-basis:60px;min-width:56px}
+    #splNum{font-size:18vw}
+    .p-val{font-size:18px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *,*::before,*::after{animation-duration:.001ms!important;transition-duration:.001ms!important}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="dot" id="liveDot"></span>
+      <span class="brand-name">SPL METER</span>
+      <span class="brand-tag">dBA</span>
+    </div>
+    <div class="top-actions">
+      <span class="status" id="statusPill">MIC OFF</span>
+      <button class="icon-btn" id="settingsBtn" type="button" aria-label="Open settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 7h9M17 7h3M4 17h3M11 17h9"/>
+          <circle cx="15" cy="7" r="2"/>
+          <circle cx="9" cy="17" r="2"/>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <section class="hero">
+    <div class="meter-col">
+      <div class="meter" id="meter">
+        <div class="target-band" id="targetBand"></div>
+        <div class="target-line" id="targetLine"></div>
+        <div class="peak" id="peakMark"></div>
+      </div>
+      <div class="scale" id="scale"></div>
+    </div>
+    <div class="readout" id="readout" data-zone="green">
+      <div class="eyebrow" data-i18n="hero.label">OVERALL LOUDNESS</div>
+      <div class="r-num"><span id="splNum">--.-</span><span class="r-unit">dBA</span></div>
+      <div class="r-sub">
+        <span data-i18n="hero.slow">SLOW · 1 s</span>
+        <span class="sep">·</span>
+        <span id="rangeLabel">Target 89 · 88–90</span>
+      </div>
+      <div class="chips">
+        <div class="chip"><span data-i18n="chip.fast">FAST</span><b id="chipFast">--.-</b></div>
+        <div class="chip"><span data-i18n="chip.leq">LEQ 5s</span><b id="chipLeq">--.-</b></div>
+        <div class="chip"><span data-i18n="chip.peak">PEAK</span><b id="chipPeak">--.-</b></div>
+      </div>
+      <div class="clip" id="clip" data-i18n="clip">MIC CLIP</div>
+    </div>
+  </section>
+
+  <div class="cal">
+    <label class="cal-label" for="fine"><span data-i18n="cal.label">CAL</span> <b id="calVal">+0.0</b> dB</label>
+    <input id="fine" type="range" min="-5" max="5" step="0.1" value="0" aria-label="Fine-tune calibration">
+    <span class="cal-base" id="calBase">0 dBFS = 108 dBA</span>
+  </div>
+
+  <div class="section-label"><span class="eyebrow" data-i18n="presets.title">CROWD TARGET</span></div>
+  <section class="presets" id="presets" role="group" aria-label="Crowd size"></section>
+
+  <div class="section-label"><span class="eyebrow" data-i18n="sampler.title">2-POINT WALK TEST</span></div>
+  <section class="sampler">
+    <button class="samp" id="samp0" type="button">
+      <span class="samp-l">
+        <b data-i18n="samp.point1">Point 1</b>
+        <i data-i18n="samp.point1.sub">Seating by booth</i>
+      </span>
+      <span class="samp-v"><b id="v0">--.-</b><i>dBA</i></span>
+    </button>
+    <button class="samp" id="samp1" type="button">
+      <span class="samp-l">
+        <b data-i18n="samp.point2">Point 2</b>
+        <i data-i18n="samp.point2.sub">Rear seats / bar</i>
+      </span>
+      <span class="samp-v"><b id="v1">--.-</b><i>dBA</i></span>
+    </button>
+    <button class="reset" id="resetBtn" type="button" data-i18n="samp.reset">Reset</button>
+    <div class="samp-status">
+      <span id="sampMsg" aria-live="polite">Ready · 5.0 s per point</span>
+      <div class="bar"><i id="prog"></i></div>
+    </div>
+  </section>
+
+  <section class="verdict" id="verdict" aria-live="polite">
+    <div class="v-tag" id="vTag">—</div>
+    <div class="v-text" id="vText">Enable the mic to start</div>
+    <div class="v-note" id="vNote">Pick a crowd size, then walk two points of 5 seconds each.</div>
+  </section>
+
+</div>
+
+<div class="overlay" id="overlay">
+  <button class="icon-btn" id="overlaySettings" type="button" aria-label="Open settings">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="3.2"/>
+      <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.3a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15 4.6a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9v.09c.02.67.4 1.27 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1.03z"/>
+    </svg>
+  </button>
+  <div class="ov-inner">
+    <svg class="mic-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+      <rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v3.5"/>
+    </svg>
+    <div class="ov-badge">SPL METER</div>
+    <h1><span data-i18n="overlay.h1">Measure the floor</span><span data-i18n="overlay.h1b">Overall dBA</span></h1>
+    <p><span data-i18n="overlay.p1">iPhone 15 · Fast 125 ms + Leq</span><br><span data-i18n="overlay.p2">Master LED meter follows the crowd size</span></p>
+    <button id="startBtn" type="button">
+      <span data-i18n="overlay.start">Enable microphone</span>
+      <span class="start-sub" data-i18n="overlay.startSub">START MIC</span>
+    </button>
+    <div class="ov-note" id="ovNote">Microphone access · Works fully offline · Screen stays awake</div>
+    <div class="ov-cal" id="calNote"></div>
+  </div>
+</div>
+
+<div class="sheet-wrap" id="sheetWrap" hidden>
+  <div class="sheet-backdrop" id="sheetBackdrop"></div>
+  <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+    <div class="sheet-grip"></div>
+    <div class="sheet-head">
+      <h2 id="sheetTitle" data-i18n="settings.title">Settings</h2>
+      <button class="icon-btn" id="sheetClose" type="button" aria-label="Close settings">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <path d="M6 6l12 12M18 6L6 18"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="setting-row">
+      <span class="setting-label" data-i18n="settings.language">Language</span>
+      <div class="lang-seg" role="group" aria-label="Language / ภาษา">
+        <button class="seg-btn" type="button" data-lang="en" aria-pressed="true">English</button>
+        <button class="seg-btn" type="button" data-lang="th" aria-pressed="false">ไทย</button>
+      </div>
+    </div>
+
+    <div class="setting-block">
+      <span class="setting-label" data-i18n="settings.calibration">Calibration</span>
+      <p class="setting-value" id="settingsCal"></p>
+    </div>
+
+    <div class="setting-row">
+      <span class="setting-label" data-i18n="settings.wake">Screen wake lock</span>
+      <span class="setting-state" id="wakeState">Off</span>
+    </div>
+
+    <p class="setting-note" data-i18n="settings.offline">Audio is processed on this iPhone only. Nothing is uploaded.</p>
+    <button class="sheet-done" id="sheetDone" type="button" data-i18n="settings.done">Done</button>
+  </section>
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  /* ================= constants ================= */
+  var SEGMENTS = 24;
+  var RANGE_DOWN = 15;   // dB below target shown on the meter
+  var RANGE_UP = 6;      // dB above target shown on the meter
+  var SPAN = RANGE_DOWN + RANGE_UP;
+  var TARGET_PCT = (RANGE_DOWN / SPAN) * 100;
+  var BAND_DB = 1.5;     // target band drawn around 0 dB
+  /* calibration: 94 dB SPL reference + 14 dB iPhone 15 headroom = 108 dBA at 0 dBFS */
+  var REF_SPL = 94.0;
+  var IPHONE_TRIM = 14.0;
+  var BASE_DB = REF_SPL + IPHONE_TRIM;
+  var CLIP_DBFS = 0;
+  var CLIP_SPL = BASE_DB + CLIP_DBFS;
+  var CLIP_PEAK = 0.995;
+  var SAMPLE_MS = 5000;
+  var RAMP_ATTACK = 0.04;
+  var RAMP_FAST = 0.125;
+  var RAMP_SLOW = 1.0;
+  var UI_MS = 110;
+
+  var PRESETS = [
+    { id:'open',    target:85, lo:84, hi:86 },
+    { id:'quarter', target:89, lo:88, hi:90 },
+    { id:'half',    target:93, lo:92, hi:94 },
+    { id:'full',    target:96, lo:95, hi:97 }
+  ];
+
+  var I18N = {
+    en: {
+      'status.off': 'MIC OFF',
+      'status.live': 'LIVE',
+      'hero.label': 'OVERALL LOUDNESS',
+      'hero.slow': 'SLOW · 1 s',
+      'chip.fast': 'FAST',
+      'chip.leq': 'LEQ 5s',
+      'chip.peak': 'PEAK',
+      'clip': 'MIC CLIP',
+      'cal.label': 'CAL',
+      'cal.aria': 'Fine-tune calibration',
+      'presets.title': 'CROWD TARGET',
+      'preset.open': 'Room opening',
+      'preset.open.sub': '5–10 people',
+      'preset.quarter': 'Quarter full',
+      'preset.quarter.sub': '~15 people',
+      'preset.half': 'Half full',
+      'preset.half.sub': '~25 people',
+      'preset.full': 'Full room',
+      'preset.full.sub': '~50 people',
+      'sampler.title': '2-POINT WALK TEST',
+      'samp.point1': 'Point 1',
+      'samp.point1.sub': 'Seating by booth',
+      'samp.point2': 'Point 2',
+      'samp.point2.sub': 'Rear seats / bar',
+      'samp.reset': 'Reset',
+      'samp.ready': 'Ready · 5.0 s per point',
+      'samp.needMic': 'Enable the mic first',
+      'samp.measuring': 'Measuring point {n} · {s} s',
+      'samp.done': 'Point {n} complete · {v} dBA',
+      'verdict.start': 'Enable the mic to start',
+      'verdict.idleNote': 'Pick a crowd size, then walk two points of 5 seconds each.',
+      'verdict.low': 'Too quiet {d} dB → raise the Master',
+      'verdict.ok': 'On target ({v} dBA) → hold this level',
+      'verdict.high': 'Too loud +{d} dB → lower the Master',
+      'verdict.tagLive': 'LIVE',
+      'verdict.tagAvg': 'AVG 2 POINTS',
+      'verdict.tagPoint': 'POINT {n}',
+      'verdict.tag': '{tag} · TARGET {t}',
+      'verdict.note2': 'P1 {a} · P2 {b} · {d} dB apart ({lo}–{hi} dBA)',
+      'verdict.noteDrop': 'Far zone drops {d} dB — check the PA tilt angle',
+      'verdict.note1': 'One point left · target range {lo}–{hi} dBA',
+      'verdict.noteLive': 'Target {t} dBA ({lo}–{hi}) · live measurement',
+      'range': 'Target {t} · {lo}–{hi}',
+      'overlay.h1': 'Measure the floor',
+      'overlay.h1b': 'Overall dBA',
+      'overlay.p1': 'iPhone 15 · Fast 125 ms + Leq',
+      'overlay.p2': 'Master LED meter follows the crowd size',
+      'overlay.start': 'Enable microphone',
+      'overlay.startSub': 'START MIC',
+      'overlay.note': 'Microphone access · Works fully offline · Screen stays awake',
+      'overlay.asking': 'Requesting microphone access…',
+      'err.webAudio': 'Web Audio is not available — open this page in Safari on iPhone.',
+      'err.denied': 'Microphone denied · Allow it in Settings › Safari › Microphone',
+      'err.notFound': 'No microphone found on this device.',
+      'err.generic': 'Could not start the microphone ({name}) · try again',
+      'settings.title': 'Settings',
+      'settings.open': 'Open settings',
+      'settings.close': 'Close settings',
+      'settings.language': 'Language',
+      'settings.calibration': 'Calibration',
+      'settings.wake': 'Screen wake lock',
+      'settings.wakeOn': 'On',
+      'settings.wakeOff': 'Off',
+      'settings.wakeNA': 'Not supported',
+      'settings.offline': 'Audio is processed on this iPhone only. Nothing is uploaded.',
+      'settings.done': 'Done'
+    },
+    th: {
+      'status.off': 'ไมค์ปิด',
+      'status.live': 'ทำงาน',
+      'hero.label': 'ระดับความดังรวม',
+      'hero.slow': 'ช้า · 1 วิ',
+      'chip.fast': 'เร็ว',
+      'chip.leq': 'LEQ 5 วิ',
+      'chip.peak': 'พีค',
+      'clip': 'ไมค์ CLIP',
+      'cal.label': 'ปรับละเอียด',
+      'cal.aria': 'ปรับคาลิเบรตละเอียด',
+      'presets.title': 'เป้าตามจำนวนคน',
+      'preset.open': 'เปิดห้อง',
+      'preset.open.sub': '5–10 คน',
+      'preset.quarter': 'คน 1/4',
+      'preset.quarter.sub': '~15 คน',
+      'preset.half': 'คน 1/2',
+      'preset.half.sub': '~25 คน',
+      'preset.full': 'เต็มห้อง',
+      'preset.full.sub': '~50 คน',
+      'sampler.title': 'เดินวัด 2 จุด',
+      'samp.point1': 'จุดที่ 1',
+      'samp.point1.sub': 'โซฟาใกล้บูท',
+      'samp.point2': 'จุดที่ 2',
+      'samp.point2.sub': 'ท้ายโซฟา / บาร์',
+      'samp.reset': 'ล้างค่า',
+      'samp.ready': 'พร้อมวัด · จุดละ 5.0 วิ',
+      'samp.needMic': 'กด START MIC ก่อนเริ่มวัด',
+      'samp.measuring': 'กำลังวัดจุดที่ {n} · {s} วิ',
+      'samp.done': 'จุดที่ {n} เสร็จ · {v} dBA',
+      'verdict.start': 'กด START MIC เพื่อเริ่มวัด',
+      'verdict.idleNote': 'เลือกจำนวนคน แล้วเดินวัด 2 จุด จุดละ 5 วินาที',
+      'verdict.low': 'เบาไป {d} dB → ดัน Master เพิ่ม',
+      'verdict.ok': 'กำลังดี ({v} dBA) → เลี้ยงระดับนี้ไว้',
+      'verdict.high': 'ดังเกิน +{d} dB → ลด Master ลง',
+      'verdict.tagLive': 'สด',
+      'verdict.tagAvg': 'เฉลี่ย 2 จุด',
+      'verdict.tagPoint': 'จุดที่ {n}',
+      'verdict.tag': '{tag} · เป้า {t}',
+      'verdict.note2': 'จุด 1 {a} · จุด 2 {b} · ต่าง {d} dB ({lo}–{hi} dBA)',
+      'verdict.noteDrop': 'เสียงโซนไกลดรอปเยอะ ({d} dB) ลองเช็กมุมก้มเงยลำโพง PA',
+      'verdict.note1': 'เหลืออีก 1 จุด · ช่วงเป้า {lo}–{hi} dBA',
+      'verdict.noteLive': 'เป้า {t} dBA ({lo}–{hi}) · กำลังวัดสด',
+      'range': 'เป้า {t} · {lo}–{hi}',
+      'overlay.h1': 'วัดความดังหน้างาน',
+      'overlay.h1b': 'Overall dBA',
+      'overlay.p1': 'iPhone 15 · Fast 125 ms + Leq',
+      'overlay.p2': 'Master LED ปรับตามจำนวนคนในห้อง',
+      'overlay.start': 'เริ่มใช้งานไมโครโฟน',
+      'overlay.startSub': 'START MIC',
+      'overlay.note': 'อนุญาตไมโครโฟน · ทำงานออฟไลน์ 100% · หน้าจอไม่ดับ',
+      'overlay.asking': 'กำลังขอสิทธิ์ไมโครโฟน…',
+      'err.webAudio': 'เบราว์เซอร์นี้ไม่รองรับ Web Audio · เปิดผ่าน Safari บน iPhone',
+      'err.denied': 'ไมโครโฟนถูกปฏิเสธ · ไปที่ Settings › Safari › Microphone แล้วอนุญาต',
+      'err.notFound': 'ไม่พบไมโครโฟนในอุปกรณ์นี้',
+      'err.generic': 'เปิดไมโครโฟนไม่สำเร็จ ({name}) · ลองอีกครั้ง',
+      'settings.title': 'ตั้งค่า',
+      'settings.open': 'เปิดการตั้งค่า',
+      'settings.close': 'ปิดการตั้งค่า',
+      'settings.language': 'ภาษา',
+      'settings.calibration': 'การคาลิเบรต',
+      'settings.wake': 'ล็อกหน้าจอไม่ให้ดับ',
+      'settings.wakeOn': 'เปิด',
+      'settings.wakeOff': 'ปิด',
+      'settings.wakeNA': 'ไม่รองรับ',
+      'settings.offline': 'ประมวลผลเสียงบน iPhone เครื่องนี้เท่านั้น ไม่มีการอัปโหลด',
+      'settings.done': 'เสร็จสิ้น'
+    }
+  };
+
+  /* ================= helpers ================= */
+  function $(id){ return document.getElementById(id); }
+  function clamp(v, lo, hi){ return v < lo ? lo : (v > hi ? hi : v); }
+  function dbToEnergy(db){ return Math.pow(10, db / 10); }
+  function energyToDb(e){ return 10 * Math.log10(e); }
+
+  var lang = 'en';
+  try{
+    var saved = localStorage.getItem('spl.lang');
+    if (saved === 'en' || saved === 'th') lang = saved;
+  }catch(e){}
+
+  function t(key, vars){
+    var table = I18N[lang] || I18N.en;
+    var str = table[key] || I18N.en[key] || key;
+    if (vars){
+      for (var k in vars){
+        if (Object.prototype.hasOwnProperty.call(vars, k)) str = str.split('{' + k + '}').join(vars[k]);
+      }
+    }
+    return str;
+  }
+
+  /* ================= dom ================= */
+  var meterEl = $('meter'), scaleEl = $('scale'), targetLine = $('targetLine'), targetBand = $('targetBand');
+  var peakMark = $('peakMark');
+  var readoutEl = $('readout'), splNum = $('splNum'), rangeLabel = $('rangeLabel');
+  var chipFast = $('chipFast'), chipLeq = $('chipLeq'), chipPeak = $('chipPeak'), clipEl = $('clip');
+  var fineEl = $('fine'), calVal = $('calVal'), calBaseEl = $('calBase'), calNoteEl = $('calNote');
+  var presetsEl = $('presets');
+  var sampBtns = [$('samp0'), $('samp1')], sampVals = [$('v0'), $('v1')];
+  var sampMsg = $('sampMsg'), progEl = $('prog'), resetBtn = $('resetBtn');
+  var verdictEl = $('verdict'), vTag = $('vTag'), vText = $('vText'), vNote = $('vNote');
+  var overlay = $('overlay'), startBtn = $('startBtn'), ovNote = $('ovNote');
+  var statusPill = $('statusPill'), liveDot = $('liveDot');
+  var settingsBtn = $('settingsBtn'), overlaySettings = $('overlaySettings');
+  var sheetWrap = $('sheetWrap'), sheetBackdrop = $('sheetBackdrop'), sheetClose = $('sheetClose');
+  var sheetDone = $('sheetDone'), settingsCal = $('settingsCal'), wakeState = $('wakeState');
+  var langBtns = document.querySelectorAll('[data-lang]');
+
+  /* ================= state ================= */
+  var running = false, starting = false;
+  var audioCtx = null, analyser = null, rawAnalyser = null, buf = null, rawBuf = null;
+  var stream = null, wakeLock = null;
+  var presetIdx = 1, target = PRESETS[1].target, fineOffset = 0;
+  var fastDb = 28, slowDb = 28, peakDb = 28, peakHoldUntil = 0;
+  var clipUntil = 0;
+  var leqBuf = [], leqDb = 28;
+  var samples = [null, null], sampling = null;
+  var lastFrame = 0, lastUi = 0;
+  var sampNotice = { key:'samp.ready' };
+  var noteState = { key:'overlay.note' };
+
+  /* ================= i18n rendering ================= */
+  function applyLang(next){
+    lang = next;
+    document.documentElement.lang = next;
+    try{ localStorage.setItem('spl.lang', next); }catch(e){}
+
+    var nodes = document.querySelectorAll('[data-i18n]');
+    for (var i = 0; i < nodes.length; i++) nodes[i].textContent = t(nodes[i].getAttribute('data-i18n'));
+
+    var arias = document.querySelectorAll('[data-i18n-aria]');
+    for (var j = 0; j < arias.length; j++) arias[j].setAttribute('aria-label', t(arias[j].getAttribute('data-i18n-aria')));
+
+    for (var k = 0; k < langBtns.length; k++){
+      var on = langBtns[k].getAttribute('data-lang') === next;
+      langBtns[k].setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+
+    settingsBtn.setAttribute('aria-label', t('settings.open'));
+    overlaySettings.setAttribute('aria-label', t('settings.open'));
+    sheetClose.setAttribute('aria-label', t('settings.close'));
+    fineEl.setAttribute('aria-label', t('cal.aria'));
+
+    paintStatus();
+    paintRange();
+    paintNote();
+    refreshSampNotice();
+    updateVerdict();
+    paintWake();
+  }
+
+  function setLang(next){
+    if (next === lang) return;
+    applyLang(next);
+  }
+
+  for (var lb = 0; lb < langBtns.length; lb++){
+    langBtns[lb].addEventListener('click', function(){
+      setLang(this.getAttribute('data-lang'));
+    });
+  }
+
+  /* ================= build meter ================= */
+  var segs = [];
+  (function buildMeter(){
+    for (var i = 0; i < SEGMENTS; i++){
+      var rel = -RANGE_DOWN + (i + 0.5) * SPAN / SEGMENTS;
+      var el = document.createElement('i');
+      el.className = 'seg ' + (rel >= 2.6 ? 'red' : (rel >= 0 ? 'amber' : 'green'));
+      meterEl.appendChild(el);
+      segs.push(el);
+    }
+    targetLine.style.bottom = TARGET_PCT + '%';
+    targetBand.style.bottom = (((RANGE_DOWN - BAND_DB) / SPAN) * 100) + '%';
+    targetBand.style.height = ((BAND_DB * 2 / SPAN) * 100) + '%';
+  })();
+
+  /* ================= build scale ================= */
+  var TICKS = [
+    { rel:-10, label:'-10' },
+    { rel:-6,  label:'-6' },
+    { rel:-3,  label:'-3' },
+    { rel:0,   label:'TARGET' },
+    { rel:3,   label:'+3' },
+    { rel:6,   label:'+6' }
+  ];
+  var scaleTicks = [];
+  (function buildScale(){
+    for (var i = 0; i < TICKS.length; i++){
+      var tick = TICKS[i];
+      var el = document.createElement('div');
+      el.className = 'tick' + (tick.rel === 0 ? ' tgt' : '');
+      var b = document.createElement('b');
+      b.textContent = tick.label;
+      var s = document.createElement('span');
+      s.textContent = '0';
+      el.appendChild(b); el.appendChild(s);
+      el.style.bottom = clamp(((tick.rel + RANGE_DOWN) / SPAN) * 100, 3, 97) + '%';
+      scaleEl.appendChild(el);
+      scaleTicks.push({ val:s, rel:tick.rel });
+    }
+    updateScale();
+  })();
+
+  function updateScale(){
+    for (var i = 0; i < scaleTicks.length; i++){
+      scaleTicks[i].val.textContent = (target + scaleTicks[i].rel).toFixed(0);
+    }
+  }
+
+  /* ================= presets ================= */
+  (function buildPresets(){
+    PRESETS.forEach(function(p, i){
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'preset';
+      b.setAttribute('aria-pressed', 'false');
+      b.innerHTML =
+        '<span class="p-name" data-i18n="preset.' + p.id + '"></span>' +
+        '<span class="p-sub" data-i18n="preset.' + p.id + '.sub"></span>' +
+        '<span class="p-val">' + p.target + '<i>dBA</i></span>';
+      b.addEventListener('click', function(){ selectPreset(i); });
+      presetsEl.appendChild(b);
+    });
+  })();
+
+  function selectPreset(i){
+    presetIdx = i;
+    target = PRESETS[i].target;
+    var btns = presetsEl.children;
+    for (var k = 0; k < btns.length; k++){
+      var on = k === i;
+      btns[k].classList.toggle('active', on);
+      btns[k].setAttribute('aria-pressed', on ? 'true' : 'false');
+    }
+    paintRange();
+    updateScale();
+    updateVerdict();
+  }
+
+  function paintRange(){
+    var p = PRESETS[presetIdx];
+    rangeLabel.textContent = t('range', { t: target, lo: p.lo, hi: p.hi });
+  }
+
+  /* ================= calibration ================= */
+  function paintFine(){
+    calVal.textContent = (fineOffset >= 0 ? '+' : '') + fineOffset.toFixed(1);
+  }
+  fineEl.addEventListener('input', function(){
+    fineOffset = parseFloat(fineEl.value) || 0;
+    paintFine();
+    updateVerdict();
+  });
+
+  function calibrationLine(){
+    return 'CAL ' + REF_SPL.toFixed(1) + ' + ' + IPHONE_TRIM.toFixed(1) + ' = ' +
+      BASE_DB.toFixed(1) + ' dBA @ 0 dBFS';
+  }
+
+  /* ================= start flow ================= */
+  function paintNote(){
+    ovNote.textContent = t(noteState.key, noteState.vars);
+    ovNote.className = 'ov-note' + (noteState.err ? ' err' : '');
+  }
+  function setNote(key, vars, isErr){
+    noteState = { key:key, vars:vars || null, err:!!isErr };
+    paintNote();
+  }
+  function failStart(key, vars){
+    starting = false;
+    startBtn.disabled = false;
+    setNote(key, vars, true);
+  }
+  function paintStatus(){
+    statusPill.textContent = t(running ? 'status.live' : 'status.off');
+  }
+
+  startBtn.addEventListener('click', function(){
+    if (starting || running) return;
+    starting = true;
+    startBtn.disabled = true;
+    setNote('overlay.asking', null, false);
+
+    var AC = window.AudioContext || window.webkitAudioContext;
+    try{
+      if (!AC) throw new Error('no-webaudio');
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('no-getusermedia');
+      audioCtx = new AC({ latencyHint:'interactive' });
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    }catch(err){
+      failStart('err.webAudio');
+      return;
+    }
+
+    navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+        channelCount: 1
+      }
+    }).then(function(s){
+      stream = s;
+      var track = stream.getAudioTracks()[0];
+      if (track){
+        try{
+          track.applyConstraints({ echoCancellation:false, noiseSuppression:false, autoGainControl:false }).catch(function(){});
+        }catch(e){}
+      }
+      buildGraph();
+      running = true;
+      starting = false;
+      noteState = { key:'overlay.note' };
+      overlay.classList.add('hide');
+      statusPill.classList.add('live');
+      liveDot.classList.add('live');
+      paintStatus();
+      requestWakeLock();
+      paintWake();
+      lastFrame = 0; lastUi = 0;
+      requestAnimationFrame(tick);
+      updateVerdict();
+    }).catch(function(err){
+      var name = err && err.name ? err.name : '';
+      if (name === 'NotAllowedError' || name === 'SecurityError'){
+        failStart('err.denied');
+      }else if (name === 'NotFoundError'){
+        failStart('err.notFound');
+      }else{
+        failStart('err.generic', { name: name || 'error' });
+      }
+    });
+  });
+
+  function buildGraph(){
+    var src = audioCtx.createMediaStreamSource(stream);
+
+    // Simplified A-weighting network: high-pass + peaking + low-pass
+    var hp = audioCtx.createBiquadFilter();
+    hp.type = 'highpass'; hp.frequency.value = 100; hp.Q.value = 0.7;
+
+    var pk = audioCtx.createBiquadFilter();
+    pk.type = 'peaking'; pk.frequency.value = 2500; pk.Q.value = 1.0; pk.gain.value = 4;
+
+    var lp = audioCtx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 14000; lp.Q.value = 0.7;
+
+    analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 4096;
+    analyser.smoothingTimeConstant = 0;
+
+    rawAnalyser = audioCtx.createAnalyser();
+    rawAnalyser.fftSize = 1024;
+    rawAnalyser.smoothingTimeConstant = 0;
+
+    var sink = audioCtx.createGain();
+    sink.gain.value = 0; // silent pull so iOS keeps the graph running
+
+    src.connect(hp); hp.connect(pk); pk.connect(lp); lp.connect(analyser);
+    analyser.connect(sink);
+    src.connect(rawAnalyser); rawAnalyser.connect(sink);
+    sink.connect(audioCtx.destination);
+
+    buf = new Float32Array(analyser.fftSize);
+    rawBuf = new Float32Array(rawAnalyser.fftSize);
+
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  }
+
+  /* ================= wake lock ================= */
+  function requestWakeLock(){
+    if (!('wakeLock' in navigator)) return;
+    try{
+      navigator.wakeLock.request('screen').then(function(l){ wakeLock = l; paintWake(); }).catch(function(){});
+    }catch(e){}
+  }
+  function paintWake(){
+    var supported = 'wakeLock' in navigator;
+    wakeState.textContent = t(wakeLock ? 'settings.wakeOn' : (supported ? 'settings.wakeOff' : 'settings.wakeNA'));
+  }
+  document.addEventListener('visibilitychange', function(){
+    if (document.visibilityState !== 'visible' || !running) return;
+    requestWakeLock();
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  });
+
+  /* ================= settings sheet ================= */
+  var lastFocus = null;
+  function openSheet(){
+    lastFocus = document.activeElement;
+    sheetWrap.hidden = false;
+    sheetWrap.classList.add('open');
+    sheetClose.focus();
+  }
+  function closeSheet(){
+    sheetWrap.classList.remove('open');
+    setTimeout(function(){
+      sheetWrap.hidden = true;
+      if (lastFocus && lastFocus.focus) lastFocus.focus();
+    }, 200);
+  }
+  settingsBtn.addEventListener('click', openSheet);
+  overlaySettings.addEventListener('click', openSheet);
+  sheetClose.addEventListener('click', closeSheet);
+  sheetDone.addEventListener('click', closeSheet);
+  sheetBackdrop.addEventListener('click', closeSheet);
+  document.addEventListener('keydown', function(e){
+    if (e.key === 'Escape' && !sheetWrap.hidden) closeSheet();
+  });
+
+  settingsCal.textContent = calibrationLine();
+  calNoteEl.textContent = calibrationLine();
+  calBaseEl.textContent = '0 dBFS = ' + BASE_DB.toFixed(0) + ' dBA';
+  calBaseEl.title = calibrationLine();
+  clipEl.title = '0 dBFS = ' + BASE_DB.toFixed(0) + ' dBA';
+
+  /* ================= main loop ================= */
+  function tick(now){
+    requestAnimationFrame(tick);
+    if (!running) return;
+
+    var dt = lastFrame ? Math.min(0.15, (now - lastFrame) / 1000) : 0.016;
+    lastFrame = now;
+
+    analyser.getFloatTimeDomainData(buf);
+    var sum = 0;
+    for (var i = 0; i < buf.length; i++){ var v = buf[i]; sum += v * v; }
+    var rms = Math.sqrt(sum / buf.length);
+    var dbfs = rms > 1e-7 ? 20 * Math.log10(rms) : -120;
+    var splRaw = dbfs + BASE_DB;
+    var spl = splRaw + fineOffset;
+    if (spl < 28) spl = 28;
+
+    var aUp = 1 - Math.exp(-dt / RAMP_ATTACK);
+    var aDown = 1 - Math.exp(-dt / RAMP_FAST);
+    fastDb += (spl - fastDb) * (spl > fastDb ? aUp : aDown);
+    slowDb += (spl - slowDb) * (1 - Math.exp(-dt / RAMP_SLOW));
+
+    // clip detection on the raw (pre-filter) signal: true 0 dBFS
+    rawAnalyser.getFloatTimeDomainData(rawBuf);
+    var peakSample = 0;
+    for (var j = 0; j < rawBuf.length; j++){
+      var a = rawBuf[j] < 0 ? -rawBuf[j] : rawBuf[j];
+      if (a > peakSample) peakSample = a;
+    }
+    if (peakSample >= CLIP_PEAK) clipUntil = now + 1200;
+    clipEl.classList.toggle('on', now < clipUntil || splRaw >= CLIP_SPL);
+
+    // peak hold 1.5 s
+    if (fastDb > peakDb){ peakDb = fastDb; peakHoldUntil = now + 1500; }
+    else if (now > peakHoldUntil){ peakDb = Math.max(fastDb, peakDb - dt * 9); }
+
+    // rolling 5 s Leq window
+    if (fastDb > 32) leqBuf.push([now, dbToEnergy(fastDb)]);
+    while (leqBuf.length && now - leqBuf[0][0] > 5000) leqBuf.shift();
+
+    // 5 s point sampling
+    if (sampling){
+      if (fastDb > 30){ sampling.sum += dbToEnergy(fastDb); sampling.n++; }
+      if (now - sampling.start >= SAMPLE_MS) finishSample();
+    }
+
+    paintMeter();
+    if (now - lastUi > UI_MS){
+      lastUi = now;
+      leqDb = rollingLeq();
+      paintUi(now);
+    }
+  }
+
+  function meterPct(db){
+    return ((db - (target - RANGE_DOWN)) / SPAN) * 100;
+  }
+
+  function paintMeter(){
+    var lit = clamp(Math.round(meterPct(fastDb) * SEGMENTS / 100), 0, SEGMENTS);
+    for (var i = 0; i < SEGMENTS; i++) segs[i].classList.toggle('on', i < lit);
+
+    var show = peakDb > target - RANGE_DOWN + 0.2;
+    peakMark.style.opacity = show ? '1' : '0';
+    if (show) peakMark.style.bottom = clamp(meterPct(peakDb), 0, 100) + '%';
+  }
+
+  function paintUi(now){
+    splNum.textContent = running ? slowDb.toFixed(1) : '--.-';
+    splNum.classList.toggle('tight', slowDb >= 100);
+    chipFast.textContent = running ? fastDb.toFixed(1) : '--.-';
+    chipLeq.textContent = running ? leqDb.toFixed(1) : '--.-';
+    chipPeak.textContent = running ? peakDb.toFixed(1) : '--.-';
+    var rel = slowDb - target;
+    readoutEl.setAttribute('data-zone', rel > 3 ? 'red' : (rel >= -1 ? 'amber' : 'green'));
+
+    if (sampling){
+      var elapsed = now - sampling.start;
+      progEl.style.width = (Math.min(1, elapsed / SAMPLE_MS) * 100).toFixed(1) + '%';
+      sampMsg.textContent = t('samp.measuring', {
+        n: sampling.idx + 1,
+        s: Math.ceil((SAMPLE_MS - elapsed) / 1000)
+      });
+    }
+    updateVerdict();
+  }
+
+  /* ================= sampler ================= */
+  function setSampNotice(key, vars){
+    sampNotice = { key:key, vars:vars || null };
+    sampMsg.textContent = t(key, vars);
+  }
+  function refreshSampNotice(){
+    if (sampling) return;
+    sampMsg.textContent = t(sampNotice.key, sampNotice.vars);
+  }
+
+  function rollingLeq(){
+    if (!leqBuf.length) return 28;
+    var e = 0;
+    for (var i = 0; i < leqBuf.length; i++) e += leqBuf[i][1];
+    return energyToDb(e / leqBuf.length);
+  }
+
+  function startSample(idx){
+    if (!running){ setSampNotice('samp.needMic'); return; }
+    if (sampling) return;
+    sampling = { idx:idx, start:performance.now(), sum:0, n:0 };
+    sampBtns[idx].classList.add('rec');
+    sampBtns[idx].classList.remove('done');
+    progEl.style.width = '0%';
+    setSampNotice('samp.measuring', { n: idx + 1, s: 5 });
+  }
+
+  function finishSample(){
+    var s = sampling;
+    sampling = null;
+    var leq = s.n > 0 ? energyToDb(s.sum / s.n) : 28;
+    samples[s.idx] = leq;
+    sampBtns[s.idx].classList.remove('rec');
+    sampBtns[s.idx].classList.add('done');
+    sampVals[s.idx].textContent = leq.toFixed(1);
+    progEl.style.width = '0%';
+    setSampNotice('samp.done', { n: s.idx + 1, v: leq.toFixed(1) });
+    updateVerdict();
+  }
+
+  sampBtns[0].addEventListener('click', function(){ startSample(0); });
+  sampBtns[1].addEventListener('click', function(){ startSample(1); });
+
+  resetBtn.addEventListener('click', function(){
+    samples = [null, null];
+    sampling = null;
+    sampVals[0].textContent = '--.-';
+    sampVals[1].textContent = '--.-';
+    for (var i = 0; i < 2; i++){
+      sampBtns[i].classList.remove('rec');
+      sampBtns[i].classList.remove('done');
+    }
+    progEl.style.width = '0%';
+    setSampNotice('samp.ready');
+    peakDb = 28; peakHoldUntil = 0; leqBuf = []; leqDb = 28;
+    updateVerdict();
+  });
+
+  /* ================= verdict ================= */
+  function updateVerdict(){
+    var p1 = samples[0], p2 = samples[1];
+    var preset = PRESETS[presetIdx];
+    var value, tag;
+
+    if (p1 !== null && p2 !== null){
+      value = energyToDb((dbToEnergy(p1) + dbToEnergy(p2)) / 2);
+      tag = t('verdict.tagAvg');
+    }else if (p1 !== null || p2 !== null){
+      value = p1 !== null ? p1 : p2;
+      tag = t('verdict.tagPoint', { n: p1 !== null ? 1 : 2 });
+    }else if (running){
+      value = slowDb;
+      tag = t('verdict.tagLive');
+    }
+
+    verdictEl.className = 'verdict';
+    if (value === undefined){
+      vTag.textContent = '—';
+      vText.textContent = t('verdict.start');
+      vNote.textContent = t('verdict.idleNote');
+      return;
+    }
+
+    var diff = value - target;
+    if (diff < -1){
+      verdictEl.classList.add('low');
+      vText.textContent = t('verdict.low', { d: diff.toFixed(1) });
+    }else if (diff > 1){
+      verdictEl.classList.add('high');
+      vText.textContent = t('verdict.high', { d: diff.toFixed(1) });
+    }else{
+      verdictEl.classList.add('ok');
+      vText.textContent = t('verdict.ok', { v: value.toFixed(1) });
+    }
+    vTag.textContent = t('verdict.tag', { tag: tag, t: target });
+
+    if (p1 !== null && p2 !== null){
+      var delta = Math.abs(p1 - p2);
+      if (delta > 6){
+        verdictEl.classList.add('warn');
+        vNote.textContent = t('verdict.noteDrop', { d: delta.toFixed(1) });
+      }else{
+        vNote.textContent = t('verdict.note2', {
+          a: p1.toFixed(1), b: p2.toFixed(1), d: delta.toFixed(1),
+          lo: preset.lo, hi: preset.hi
+        });
+      }
+    }else if (p1 !== null || p2 !== null){
+      vNote.textContent = t('verdict.note1', { lo: preset.lo, hi: preset.hi });
+    }else{
+      vNote.textContent = t('verdict.noteLive', { t: target, lo: preset.lo, hi: preset.hi });
+    }
+  }
+
+  /* ================= init ================= */
+  paintFine();
+  selectPreset(presetIdx);
+  applyLang(lang);
+
+  window.addEventListener('pagehide', function(){
+    if (wakeLock && wakeLock.release){
+      try{ wakeLock.release(); }catch(e){}
+      wakeLock = null;
+    }
+  });
+})();
+</script>
+</body>
+</html>
